@@ -50,6 +50,8 @@ README.md
 
 ## Деплой GitHub Pages
 
+Проект уже содержит workflow `.github/workflows/deploy-pages.yml`. Он публикует папку `frontend` при push в `main` и поддерживает ручной запуск через `Actions → Deploy GitHub Pages → Run workflow`.
+
 1. В настройках репозитория включите Pages с веткой `main` или GitHub Actions.
 2. В `frontend/config.js` задайте HTTPS URL Render-сервиса и Turnstile site key.
 3. Укажите точный origin страницы в `ALLOWED_ORIGIN`.
