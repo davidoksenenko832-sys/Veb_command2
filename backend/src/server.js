@@ -7,8 +7,10 @@ import { verifyCaptcha } from "./captcha.js";
 import { applyCircuit } from "./circuit.js";
 
 const port = Number(process.env.PORT || 10000);
-const defaultOrigin = process.env.ALLOWED_ORIGIN || "https://github.io";
+const pagesOrigin = "https://davidoksenenko832-sys.github.io";
+const defaultOrigin = process.env.ALLOWED_ORIGIN || pagesOrigin;
 const allowedOrigins = new Set([
+  pagesOrigin,
   defaultOrigin,
   ...(process.env.CORS_ALLOWED_ORIGINS || "").split(",").map((v) => v.trim()).filter(Boolean)
 ]);
