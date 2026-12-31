@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#090b12">
+  <title>Spyders Chat — проверка</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="card" id="app">
+    <section id="verify-view">
+      <div class="eyebrow">СЕКТОР 13‑Б / АНТИФРОД</div>
+      <h1>Проверка участника</h1>
+      <p class="muted">Небольшая проверка помогает отфильтровать боты без доступа к паролю или номеру телефона.</p>
+
+      <div id="warm-status" class="status" role="status">Прогрев проверочного сервера…</div>
+      <div id="telemetry-status" class="telemetry">Собираем безопасный отпечаток браузера…</div>
+
+      <div id="captcha" class="captcha" aria-label="Виджет капчи"></div>
+      <button id="verify-button" type="button" disabled>
+        Проверить после таймера: <span id="timer">5</span> c
+      </button>
+      <p id="verify-error" class="error" role="alert"></p>
+    </section>
+
+    <section id="appeal-view" hidden>
+      <div class="eyebrow">АПЕЛЛЯЦИОННОЕ ОКНО</div>
+      <h1>Повторная проверка</h1>
+      <p class="muted">Результат не сохранён навсегда. После прохождения проверки мы проверим новый отпечаток.</p>
+      <div id="appeal-captcha" class="captcha"></div>
+      <button id="appeal-button" type="button">Отправить апелляцию</button>
+      <p id="appeal-result" class="result" role="status"></p>
+      <button id="back-button" class="secondary" type="button">Вернуться</button>
+    </section>
+  </main>
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

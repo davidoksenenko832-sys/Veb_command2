@@ -1,1 +1,120 @@
 
+# Spyders Chat Anti-Fraud MVP
+
+MVP состоит из статического фронтенда для GitHub Pages и лёгкого Node/Fastify-сервера для Render.
+
+## Дерево проекта
+
+```text
+frontend/
+  index.html
+  styles.css
+  app.js
+  config.js
+backend/
+  src/
+    server.js
+    storage.js
+    risk.js
+    captcha.js
+    circuit.js
+  test/
+    risk.test.js
+  package.json
+  .env.example
+render.yaml
+README.md
+```
+
+## Переменные окружения backend
+
+| Переменная | Назначение |
+|---|---|
+| `PORT` | Порт Render, по умолчанию `10000` |
+| `ALLOWED_ORIGIN` | Единственный разрешённый GitHub Pages origin |
+| `CORS_ALLOWED_ORIGINS` | Дополнительные точные origins через запятую |
+| `TRUST_PROXY` | Доверять прокси-заголовкам; на Render оставьте `true` |
+| `TURNSTILE_SECRET` | Серверный секрет Cloudflare Turnstile |
+| `CAPTCHA_DISABLED` | Только для локальной разработки: `true` отключает проверку |
+| `CLUSTER_SALT` | Длинный случайный секрет для HMAC cluster_id |
+| `REDIS_URL` | Redis/Valkey URL для постоянного хранения |
+| `SNAPSHOT_PATH` | Альтернатива локальному JSON-снапшоту |
+| `TELEGRAM_SERVICE_ACCOUNTS` | Telegram ID служебных аккаунтов через запятую |
+| `TELEGRAM_WEBHOOK_SECRET` | Общий секрет заголовка webhook бота |
+
+Секреты не помещаются во `frontend/config.js`. Публичными остаются только URL backend и Turnstile site key.
+
+## Данные аккаунта
+
+Поля `ageDays`, `reports` и `spamFlags` во фронтенде демонстрируют контракт. Для production они должны приходить серверу от Telegram-бота или сервера Telegram API по проверенному идентификатору. Не считайте query-параметры браузера достоверными.
+
+## Деплой GitHub Pages
+
+1. В настройках репозитория включите Pages с веткой `main` или GitHub Actions.
+2. В `frontend/config.js` задайте HTTPS URL Render-сервиса и Turnstile site key.
+3. Укажите точный origin страницы в `ALLOWED_ORIGIN`.
+4. При публикации через Actions публикуйте папку `frontend` как корень сайта.
+
+## Деплой Render
+
+1. Создайте Web Service с root directory `backend`, Runtime `Node`.
+2. Build command: `npm ci`.
+3. Start command: `npm start`.
+4. Задайте переменные окружения из `.env.example`.
+5. Для сохранения кластеров настройте Redis/Valkey (`REDIS_URL`) или постоянный диск. JSON-снапшот на Free Tier не переживает уничтожение инстанса.
+6. Прокси заголовки используются для IP/ASN/страны.
+
+Готовый шаблон сервиса находится в `render.yaml`.
+
+## API и webhook Telegram
+
+- `GET /ping` — warm-up.
+- `POST /verify` — проверка капчи и risk/action.
+- `POST /appeal` — повторная проверка и сравнение с banned cluster.
+- `POST /webhook/telegram` — `mute`, `unmute` или `ban_cluster`.
+
+Пример mute:
+
+```json
+{
+  "action": "mute",
+  "chatId": "-100123",
+  "accountId": "42",
+  "until": "2026-01-31T12:00:00Z"
+}
+```
+
+Передавайте заголовок `X-Telegram-Bot-Secret: <TELEGRAM_WEBHOOK_SECRET>`.
+
+## Локальный запуск
+
+```bash
+cd backend
+npm ci
+cp .env.example .env
+npm start
+
+# Второй терминал
+cd frontend
+python3 -m http.server 4173
+```
+
+Для локального теста временно установите `CAPTCHA_DISABLED=true`. Не используйте этот режим в production.
+
+## Тест-кейс: 6 спамеров
+
+1. Запустите backend и frontend.
+2. Исключите тестовые аккаунты из `TELEGRAM_SERVICE_ACCOUNTS`.
+3. Для шести аккаунтов из одной сети отправьте `/verify` с одинаковыми `telemetry`, разными `token` и идентификаторами, а также `ageDays=1`, `reports=4`, `spamFlags=1`.
+4. Первые пять проверок должны вернуть `action: "limit"`.
+5. Шестая проверка должна вернуть `action: "cluster_ban"`.
+6. Повтор того же `token` должен вернуть тот же ответ без нового зачёта.
+7. На фронтенде откройте апелляцию. Совпадение fingerprint/network/ASN с забаненным cluster должно вернуть HTTP 403 с `action: "bot_farm"`.
+8. Служебный аккаунт с ID из `TELEGRAM_SERVICE_ACCOUNTS` должен вернуть `action: "allow"` и `whitelisted: true`.
+
+Unit-тесты:
+
+```bash
+cd backend
+npm test
+```

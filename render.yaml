@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: spyders-antifraud
+    runtime: node
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: ALLOWED_ORIGIN
+        sync: false
+      - key: TURNSTILE_SECRET
+        sync: false
+      - key: CLUSTER_SALT
+        generateValue: true
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
