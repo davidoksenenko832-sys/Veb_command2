@@ -1,48 +1,73 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#090b12">
-  <title>Spyders Chat — проверка</title>
+  <meta name="theme-color" content="#0b1020">
+  <meta name="description" content="Spyders Chat community verification">
+  <title>Spyders Chat — Verification</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <main class="card" id="app">
-    <section id="verify-view">
-      <div class="eyebrow">СЕКТОР 13‑Б / АНТИФРОД</div>
-      <h1>Проверка участника</h1>
-      <p class="muted">Небольшая проверка помогает отфильтровать боты без доступа к паролю или номеру телефона.</p>
+  <main class="app-shell" id="app">
+    <header class="brandbar">
+      <a class="brand" href="./" aria-label="Spyders Chat">
+        <span class="brand-mark" aria-hidden="true">S</span>
+        <span class="brand-name">SPYDERS<small>CHAT SECURITY</small></span>
+      </a>
+      <span class="security-badge"><span class="pulse"></span><span data-i18n="badge">COMMUNITY SECURITY</span></span>
+    </header>
 
-      <div id="telegram-prompt" class="status" hidden>
-        Можно открыть проверку через Telegram, или продолжить здесь.
-        <a class="telegram-link" href="https://t.me/BOTCHFATHER?start=app" target="_blank" rel="noopener noreferrer">
-          Открыть @BOTCHFATHER в Telegram
-        </a>
+    <section class="card" id="verify-view">
+      <div class="hero-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none">
+          <path d="M24 5.5 39 11v11.2c0 9.5-6.2 16.7-15 20.3-8.8-3.6-15-10.8-15-20.3V11l15-5.5Z" stroke="currentColor" stroke-width="2.5"/>
+          <path d="m17.5 23.8 4.2 4.2 9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="eyebrow" data-i18n="verifyEyebrow">MEMBER CHECK</div>
+      <h1 data-i18n="verifyTitle">Verify your access</h1>
+      <p class="muted" data-i18n="verifyLead">A quick check helps keep the community clear of spam. We never ask for your password or phone number.</p>
+
+      <div id="telegram-prompt" class="telegram-prompt" hidden>
+        <span class="telegram-mark" aria-hidden="true">➤</span>
+        <div>
+          <strong data-i18n="telegramTitle">Using Telegram?</strong>
+          <p data-i18n="telegramText">Open the Mini App for an account-linked check, or continue here.</p>
+          <a class="telegram-link" href="https://t.me/BOTCHFATHER?start=app" target="_blank" rel="noopener noreferrer" data-i18n="telegramButton">
+            Open @BOTCHFATHER
+          </a>
+        </div>
       </div>
 
-      <div id="warm-status" class="status" role="status">Прогрев проверочного сервера…</div>
-      <div id="telemetry-status" class="telemetry">Собираем безопасный отпечаток браузера…</div>
+      <div id="warm-status" class="status warming" role="status" aria-live="polite"></div>
+      <div id="telemetry-status" class="telemetry" aria-live="polite"></div>
 
-      <div id="captcha" class="captcha" aria-label="Виджет капчи"></div>
-      <button id="verify-button" type="button" disabled>
-        Проверить после таймера: <span id="timer">5</span> c
-      </button>
+      <div id="captcha" class="captcha" data-i18n-aria="captchaLabel" aria-label="CAPTCHA widget"></div>
+      <button id="verify-button" class="primary-button" type="button" disabled></button>
       <p id="verify-error" class="error" role="alert"></p>
-      <a id="telegram-link" class="telegram-link" href="https://t.me/spydersch" target="_blank" rel="noopener noreferrer" hidden>
-        Открыть чат Spyders в Telegram
+      <a id="telegram-link" class="chat-link" href="https://t.me/spydersch" target="_blank" rel="noopener noreferrer" hidden>
+        <span data-i18n="chatLink">Open Spyders chat in Telegram</span><span aria-hidden="true">↗</span>
       </a>
     </section>
 
-    <section id="appeal-view" hidden>
-      <div class="eyebrow">АПЕЛЛЯЦИОННОЕ ОКНО</div>
-      <h1>Повторная проверка</h1>
-      <p class="muted">Результат не сохранён навсегда. После прохождения проверки мы проверим новый отпечаток.</p>
-      <div id="appeal-captcha" class="captcha"></div>
-      <button id="appeal-button" type="button">Отправить апелляцию</button>
-      <p id="appeal-result" class="result" role="status"></p>
-      <button id="back-button" class="secondary" type="button">Вернуться</button>
+    <section class="card appeal-card" id="appeal-view" hidden>
+      <div class="hero-icon" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none">
+          <path d="M9 24a15 15 0 1 0 4.4-10.6L9 17.8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M9 9v8.8h8.8M24 15v9l6 3.5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="eyebrow" data-i18n="appealEyebrow">REVIEW REQUEST</div>
+      <h1 data-i18n="appealTitle">Request a review</h1>
+      <p class="muted" data-i18n="appealLead">Complete the check again. We will compare the updated browser signal with the restricted group.</p>
+      <div id="appeal-captcha" class="captcha" data-i18n-aria="captchaLabel" aria-label="CAPTCHA widget"></div>
+      <button id="appeal-button" class="primary-button" type="button" data-i18n="appealButton" disabled>Send review request</button>
+      <p id="appeal-result" class="result" role="status" aria-live="polite"></p>
+      <button id="back-button" class="secondary-button" type="button" data-i18n="backButton">Back</button>
     </section>
+
+    <footer class="footer"><span data-i18n="footer">SPYDERS CHAT · COMMUNITY SAFETY</span><span class="footer-dot">•</span><span data-i18n="privacy">No passwords or phone numbers collected</span></footer>
   </main>
   <script src="./config.js"></script>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
