@@ -9,19 +9,17 @@
 </head>
 <body>
   <main class="card" id="app">
-    <section id="telegram-gate">
-      <div class="eyebrow">TELEGRAM MINI APP</div>
-      <h1>Открой проверку в Telegram</h1>
-      <p class="muted">Чтобы подтвердить Telegram-аккаунт, открой бота и запусти мини-приложение.</p>
-      <a class="telegram-link" href="https://t.me/BOTCHFATHER?start=app" target="_blank" rel="noopener noreferrer">
-        Открыть @BOTCHFATHER в Telegram
-      </a>
-    </section>
-
-    <section id="verify-view" hidden>
+    <section id="verify-view">
       <div class="eyebrow">СЕКТОР 13‑Б / АНТИФРОД</div>
       <h1>Проверка участника</h1>
       <p class="muted">Небольшая проверка помогает отфильтровать боты без доступа к паролю или номеру телефона.</p>
+
+      <div id="telegram-prompt" class="status" hidden>
+        Можно открыть проверку через Telegram, или продолжить здесь.
+        <a class="telegram-link" href="https://t.me/BOTCHFATHER?start=app" target="_blank" rel="noopener noreferrer">
+          Открыть @BOTCHFATHER в Telegram
+        </a>
+      </div>
 
       <div id="warm-status" class="status" role="status">Прогрев проверочного сервера…</div>
       <div id="telemetry-status" class="telemetry">Собираем безопасный отпечаток браузера…</div>

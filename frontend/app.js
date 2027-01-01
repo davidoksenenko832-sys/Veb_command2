@@ -147,7 +147,7 @@
       const result = await api("/verify", {
         token: sessionId(),
         captchaToken: captchaToken(verifyWidgetId),
-        initData: telegramWebApp.initData,
+        initData: telegramWebApp?.initData || undefined,
         telemetry
       });
       if (result.action === "cluster_ban") {
@@ -197,7 +197,7 @@
       const result = await api("/appeal", {
         token: sessionId(),
         captchaToken: captchaToken(appealWidgetId),
-        initData: telegramWebApp.initData,
+        initData: telegramWebApp?.initData || undefined,
         telemetry
       });
       $("appeal-result").textContent = result.allowed
@@ -223,12 +223,12 @@
     }
   });
 
-  if (!telegramWebApp?.initData) return;
-
-  $("telegram-gate").hidden = true;
-  $("verify-view").hidden = false;
-  telegramWebApp.ready();
-  telegramWebApp.expand();
+  const openedInTelegram = Boolean(telegramWebApp?.initData);
+  $("telegram-prompt").hidden = openedInTelegram;
+  if (openedInTelegram) {
+    telegramWebApp.ready();
+    telegramWebApp.expand();
+  }
   collectTelemetry();
   warmServer();
   loadCaptcha();

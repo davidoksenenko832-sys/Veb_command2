@@ -75,11 +75,9 @@ function countryMessage(country) {
 }
 
 function miniAppAccount(initData, reply) {
-  if (typeof initData !== "string" || !initData) {
-    reply.code(401).send({
-      error: "telegram_required",
-      message: "Откройте проверку через Telegram Mini App."
-    });
+  if (initData === undefined || initData === null || initData === "") return null;
+  if (typeof initData !== "string") {
+    reply.code(401).send({ error: "invalid_telegram_init_data", message: "Данные Telegram недействительны." });
     return undefined;
   }
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -104,7 +102,7 @@ app.post("/verify", async (request, reply) => {
   }
   const telegramAccount = miniAppAccount(body.initData, reply);
   if (telegramAccount === undefined) return;
-  const account = telegramAccount || body.account;
+  const account = telegramAccount;
 
   const idemKey = `idem:verify:${body.token}`;
   const cached = await storage.get(idemKey);
@@ -165,7 +163,7 @@ app.post("/appeal", async (request, reply) => {
   }
   const telegramAccount = miniAppAccount(body.initData, reply);
   if (telegramAccount === undefined) return;
-  const account = telegramAccount || body.account;
+  const account = telegramAccount;
   if (!await verifyCaptcha(body.captchaToken, ipFrom(request), captchaEnabled)) {
     return reply.code(400).send({ error: "captcha_failed", message: "Капча не пройдена." });
   }
