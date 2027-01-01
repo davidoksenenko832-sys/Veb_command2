@@ -7,8 +7,18 @@
   const $ = (id) => document.getElementById(id);
   let telemetry = null;
   let timerRemaining = 5;
+  let timerElapsed = false;
+  let verifyCaptchaSolved = false;
+  let appealCaptchaSolved = false;
   let verifyWidgetId = null;
   let appealWidgetId = null;
+  const captchaRequired = Boolean(
+    cfg.TURNSTILE_SITE_KEY && !cfg.TURNSTILE_SITE_KEY.startsWith("replace")
+  );
+
+  function updateVerifyButton() {
+    $("verify-button").disabled = !timerElapsed || (captchaRequired && !verifyCaptchaSolved);
+  }
 
   function sessionId() {
     const key = "spyders_session_id";
@@ -95,7 +105,18 @@
       if (window.turnstile) {
         verifyWidgetId = window.turnstile.render("#captcha", {
           sitekey: cfg.TURNSTILE_SITE_KEY,
-          callback: () => $("verify-button").disabled = timerRemaining !== 0
+          callback: () => {
+            verifyCaptchaSolved = true;
+            updateVerifyButton();
+          },
+          "expired-callback": () => {
+            verifyCaptchaSolved = false;
+            updateVerifyButton();
+          },
+          "error-callback": () => {
+            verifyCaptchaSolved = false;
+            updateVerifyButton();
+          }
         });
       }
     };
@@ -145,7 +166,11 @@
       }
     } catch (err) {
       $("verify-error").textContent = err.data?.message || "Не удалось выполнить проверку.";
-      button.disabled = false;
+      if (err.data?.error === "captcha_failed" && window.turnstile && verifyWidgetId !== null) {
+        verifyCaptchaSolved = false;
+        window.turnstile.reset(verifyWidgetId);
+      }
+      updateVerifyButton();
     }
   }
 
@@ -154,13 +179,26 @@
     $("appeal-view").hidden = false;
     if (window.turnstile && appealWidgetId === null) {
       appealWidgetId = window.turnstile.render("#appeal-captcha", {
-        sitekey: cfg.TURNSTILE_SITE_KEY
+        sitekey: cfg.TURNSTILE_SITE_KEY,
+        callback: () => {
+          appealCaptchaSolved = true;
+          $("appeal-button").disabled = false;
+        },
+        "expired-callback": () => {
+          appealCaptchaSolved = false;
+          $("appeal-button").disabled = captchaRequired;
+        },
+        "error-callback": () => {
+          appealCaptchaSolved = false;
+          $("appeal-button").disabled = captchaRequired;
+        }
       });
     }
   }
 
   async function submitAppeal() {
     $("appeal-result").textContent = "Отправляем повторную проверку…";
+    $("appeal-button").disabled = true;
     try {
       const result = await api("/appeal", {
         token: sessionId(),
@@ -174,6 +212,11 @@
         : result.message;
     } catch (err) {
       $("appeal-result").textContent = err.data?.message || "Апелляцию сейчас нельзя отправить.";
+      if (err.data?.error === "captcha_failed" && window.turnstile && appealWidgetId !== null) {
+        appealCaptchaSolved = false;
+        window.turnstile.reset(appealWidgetId);
+      }
+      $("appeal-button").disabled = captchaRequired && !appealCaptchaSolved;
     }
   }
 
@@ -197,8 +240,9 @@
     $("timer").textContent = String(Math.max(timerRemaining, 0));
     if (timerRemaining <= 0) {
       clearInterval(countdown);
-      $("verify-button").disabled = false;
+      timerElapsed = true;
       $("verify-button").textContent = "Пройти проверку";
+      updateVerifyButton();
     }
   }, 1000);
 })();
