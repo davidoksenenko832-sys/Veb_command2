@@ -29,6 +29,10 @@ test("risk score combines fresh account, reports and datacenter signals", () => 
   assert.equal(score, 100);
 });
 
+test("risk score handles anonymous web verification", () => {
+  assert.equal(riskScore({ ip: "203.0.113.1", asn: "unknown", country: "US", account: null }), 20);
+});
+
 test("circuit limits accounts one to five and bans the sixth", () => {
   const cluster = { banned: false, spamAccounts: [], limitedAccounts: [], ttlUntil: Date.now() + 86400000 };
   for (let i = 1; i <= 5; i += 1) {

@@ -155,7 +155,7 @@ app.post("/verify", async (request, reply) => {
   }
   const telegramAccount = miniAppAccount(body.initData, reply);
   if (telegramAccount === undefined) return;
-  const account = telegramAccount;
+  const account = telegramAccount || undefined;
 
   const idemIdentity = `${body.token}|${telegramAccount?.id || "web"}`;
   const idemKey = `idem:verify:${crypto.createHash("sha256").update(idemIdentity).digest("hex")}`;
@@ -228,7 +228,7 @@ app.post("/appeal", async (request, reply) => {
   }
   const telegramAccount = miniAppAccount(body.initData, reply);
   if (telegramAccount === undefined) return;
-  const account = telegramAccount;
+  const account = telegramAccount || undefined;
   if (!await verifyCaptcha(body.captchaToken, ipFrom(request), captchaEnabled)) {
     return reply.code(400).send({ error: "captcha_failed", message: "Капча не пройдена." });
   }

@@ -30,6 +30,7 @@ export function buildClusterId({ telemetry, ip, asn, country, salt }) {
 }
 
 export function riskScore({ ip, asn, country, account = {}, knownIp = false }) {
+  account ||= {};
   let score = 0;
   if (/datacenter|hosting/i.test(asn || "")) score += 35;
   if (knownIp) score += 30;
