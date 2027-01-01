@@ -147,14 +147,8 @@
       const result = await api("/verify", {
         token: sessionId(),
         captchaToken: captchaToken(verifyWidgetId),
-        initData: telegramWebApp?.initData || undefined,
-        telemetry,
-        account: {
-          id: new URLSearchParams(location.search).get("tg") || undefined,
-          ageDays: Number(new URLSearchParams(location.search).get("age") || 0),
-          reports: Number(new URLSearchParams(location.search).get("reports") || 0),
-          spamFlags: Number(new URLSearchParams(location.search).get("spam") || 0)
-        }
+        initData: telegramWebApp.initData,
+        telemetry
       });
       if (result.action === "cluster_ban") {
         showAppeal();
@@ -203,9 +197,8 @@
       const result = await api("/appeal", {
         token: sessionId(),
         captchaToken: captchaToken(appealWidgetId),
-        initData: telegramWebApp?.initData || undefined,
-        telemetry,
-        account: { id: new URLSearchParams(location.search).get("tg") || undefined }
+        initData: telegramWebApp.initData,
+        telemetry
       });
       $("appeal-result").textContent = result.allowed
         ? "Апелляция принята к ручной проверке."
@@ -230,8 +223,12 @@
     }
   });
 
-  telegramWebApp?.ready();
-  telegramWebApp?.expand();
+  if (!telegramWebApp?.initData) return;
+
+  $("telegram-gate").hidden = true;
+  $("verify-view").hidden = false;
+  telegramWebApp.ready();
+  telegramWebApp.expand();
   collectTelemetry();
   warmServer();
   loadCaptcha();

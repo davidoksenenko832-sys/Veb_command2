@@ -75,7 +75,13 @@ function countryMessage(country) {
 }
 
 function miniAppAccount(initData, reply) {
-  if (initData === undefined) return null;
+  if (typeof initData !== "string" || !initData) {
+    reply.code(401).send({
+      error: "telegram_required",
+      message: "Откройте проверку через Telegram Mini App."
+    });
+    return undefined;
+  }
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   if (!botToken) {
     reply.code(503).send({ error: "telegram_not_configured", message: "Telegram Mini App пока не настроен." });
