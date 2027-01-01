@@ -3,14 +3,23 @@
 
 MVP состоит из статического фронтенда для GitHub Pages и лёгкого Node/Fastify-сервера для Render.
 
+Cloudflare-версия размещает тот же статический фронтенд, документацию и панель статуса на Cloudflare Pages; API и Telegram webhook работают в Pages Functions (Workers runtime), а состояние и журнал — в D1. GitHub Pages + Render сохраняются как rollback, пока Cloudflare не настроен.
+
 ## Дерево проекта
 
 ```text
 frontend/
   index.html
+  docs/
+  status/
   styles.css
   app.js
   config.js
+functions/
+  api/[[path]].js
+cloudflare/
+  migrations/0001_initial.sql
+wrangler.toml
 backend/
   src/
     server.js
@@ -59,6 +68,47 @@ README.md
 2. В `frontend/config.js` задайте HTTPS URL Render-сервиса и Turnstile site key.
 3. Укажите точный origin страницы в `ALLOWED_ORIGIN`.
 4. При публикации через Actions публикуйте папку `frontend` как корень сайта.
+
+## Перенос сайта и API на Cloudflare Pages + D1
+
+Pages Functions работают на Workers runtime, поэтому отдельный сервер Render для API не нужен. Существующий GitHub Pages/Render сайт останется доступен для отката; Cloudflare Pages получит отдельный адрес `https://spyders-chat.pages.dev`.
+
+### Однократная настройка
+
+1. В Cloudflare создай D1 database с именем `spyders-antifraud`.
+2. В GitHub → Settings → Secrets and variables → Actions добавь repository secrets:
+   - `CLOUDFLARE_API_TOKEN` — API token с правами Pages: Edit, Workers Scripts: Edit, D1: Read/Write.
+   - `CLOUDFLARE_ACCOUNT_ID`.
+   - `CLOUDFLARE_D1_DATABASE_ID` — UUID созданной D1 базы.
+3. Запусти GitHub Actions → **Deploy Cloudflare Pages** → **Run workflow**. Workflow создаст Pages project `spyders-chat`, применит D1 migration и опубликует сайт.
+4. В Cloudflare Pages → Settings → Variables and Secrets → Production добавь:
+   - `CLUSTER_SALT` — случайный длинный секрет;
+   - `TURNSTILE_SECRET` — secret именно того Turnstile widget, чей public site key находится в `frontend/config.js`;
+   - `TELEGRAM_BOT_TOKEN` — актуальный токен бота;
+   - `TELEGRAM_WEBHOOK_SECRET` — случайная строка из букв, цифр, `_` и `-`;
+   - `TELEGRAM_SERVICE_ACCOUNTS` — необязательно, ID через запятую;
+   - `DATACENTER_ASNS` — необязательно, доверенный список ASN через запятую.
+5. В Turnstile widget разреши hostname `spyders-chat.pages.dev` (и старый `davidoksenenko832-sys.github.io`, пока используешь старую страницу).
+6. После добавления переменных повторно запусти workflow. Следующие push в `main` будут деплоиться автоматически.
+
+`wrangler.toml` содержит публичные настройки и placeholder D1 ID. Workflow заменяет placeholder на `CLOUDFLARE_D1_DATABASE_ID` только в своей среде выполнения. Секреты не коммитятся. Если подключишь собственный домен вместо `*.pages.dev`, добавь его hostname в `CLOUDFLARE_PAGES_HOSTNAMES` в `frontend/config.js`, чтобы фронтенд выбрал same-origin Pages API.
+
+### Проверка и Telegram webhook
+
+- Главная: `https://spyders-chat.pages.dev/`
+- Документация: `https://spyders-chat.pages.dev/docs/`
+- Статус API/D1/CAPTCHA/Telegram: `https://spyders-chat.pages.dev/status/`
+- Health endpoint: `https://spyders-chat.pages.dev/api/ping`
+
+Для одноразовой регистрации Telegram webhook вызови локально, подставив secret из Cloudflare Pages Environment (не отправляй его в чат):
+
+```bash
+curl -X POST \
+  -H "X-Telegram-Setup-Secret: <TELEGRAM_WEBHOOK_SECRET>" \
+  https://spyders-chat.pages.dev/api/telegram/setup
+```
+
+Webhook endpoint будет `https://spyders-chat.pages.dev/api/telegram/webhook`; join moderation требует, чтобы бот был администратором с правом Restrict members. D1 audit удаляет записи старше `AUDIT_RETENTION_DAYS` во время записи следующего audit event. Без подключённых GitHub secrets Cloudflare workflow пропускает deploy и не мешает прежнему GitHub Pages deploy.
 
 ## Деплой Render
 

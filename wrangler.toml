@@ -1,0 +1,14 @@
+name = "spyders-chat"
+pages_build_output_dir = "./frontend"
+compatibility_date = "2026-12-31"
+
+[vars]
+ALLOWED_ORIGIN = "https://spyders-chat.pages.dev"
+TELEGRAM_MINI_APP_URL = "https://spyders-chat.pages.dev/"
+AUDIT_RETENTION_DAYS = "30"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "spyders-antifraud"
+database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+migrations_dir = "cloudflare/migrations"

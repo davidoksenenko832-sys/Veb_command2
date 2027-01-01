@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1020">
+  <title>Spyders Chat — Status</title>
+  <link rel="stylesheet" href="../styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="brandbar">
+      <a class="brand" href="../"><span class="brand-mark">S</span><span class="brand-name">SPYDERS<small>CHAT SECURITY</small></span></a>
+      <a class="telegram-link" href="../">Home</a>
+    </header>
+    <section class="card">
+      <div class="eyebrow">SERVICE HEALTH</div>
+      <h1>System status</h1>
+      <p class="muted" id="status-summary" role="status" aria-live="polite">Checking services…</p>
+      <div class="status" id="api-status">Verification API: checking…</div>
+      <div class="status" id="database-status">Database: checking…</div>
+      <div class="status" id="captcha-status">CAPTCHA: checking…</div>
+      <div class="status" id="telegram-status">Telegram bot: checking…</div>
+      <p class="telemetry" id="checked-at"></p>
+    </section>
+    <footer class="footer">SPYDERS CHAT · PUBLIC STATUS</footer>
+  </main>
+  <script src="../config.js"></script>
+  <script src="./status.js"></script>
+</body>
+</html>

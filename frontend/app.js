@@ -24,7 +24,8 @@
       appealAccepted: "Запрос принят на ручную проверку.", appealDenied: "Апелляция отклонена: отпечаток совпадает с ограниченной группой.",
       appealFailed: "Не удалось отправить апелляцию. Попробуйте позже.", backButton: "Назад",
       chatLink: "Открыть чат Spyders в Telegram", footer: "SPYDERS CHAT · БЕЗОПАСНОСТЬ СООБЩЕСТВА",
-      privacy: "Без паролей и номеров телефонов"
+      privacy: "Без паролей и номеров телефонов",
+      helpLink: "Помощь", statusLink: "Статус сервиса"
     },
     en: {
       docTitle: "Spyders Chat — Verification", badge: "CHAT SECURITY",
@@ -48,7 +49,8 @@
       appealAccepted: "Your request was accepted for manual review.", appealDenied: "Appeal denied: this fingerprint matches a restricted group.",
       appealFailed: "Could not send the appeal. Please try again later.", backButton: "Back",
       chatLink: "Open Spyders chat in Telegram", footer: "SPYDERS CHAT · COMMUNITY SAFETY",
-      privacy: "No passwords or phone numbers collected"
+      privacy: "No passwords or phone numbers collected",
+      helpLink: "Help", statusLink: "Service status"
     },
     uk: {
       docTitle: "Spyders Chat — перевірка", badge: "ЗАХИСТ ЧАТУ",
@@ -72,7 +74,8 @@
       appealAccepted: "Запит прийнято на ручний розгляд.", appealDenied: "Апеляцію відхилено: відбиток збігається з обмеженою групою.",
       appealFailed: "Не вдалося надіслати апеляцію. Спробуйте пізніше.", backButton: "Назад",
       chatLink: "Відкрити чат Spyders у Telegram", footer: "SPYDERS CHAT · БЕЗПЕКА СПІЛЬНОТИ",
-      privacy: "Без паролів і номерів телефонів"
+      privacy: "Без паролів і номерів телефонів",
+      helpLink: "Допомога", statusLink: "Стан сервісу"
     },
     pl: {
       docTitle: "Spyders Chat — weryfikacja", badge: "BEZPIECZNY CZAT",
@@ -96,7 +99,8 @@
       appealAccepted: "Wniosek przyjęto do ręcznego rozpatrzenia.", appealDenied: "Apelacja odrzucona: ten odcisk pasuje do zablokowanej grupy.",
       appealFailed: "Nie udało się wysłać odwołania. Spróbuj ponownie później.", backButton: "Wróć",
       chatLink: "Otwórz czat Spyders w Telegramie", footer: "SPYDERS CHAT · BEZPIECZNA SPOŁECZNOŚĆ",
-      privacy: "Bez haseł i numerów telefonów"
+      privacy: "Bez haseł i numerów telefonów",
+      helpLink: "Pomoc", statusLink: "Status usługi"
     }
   };
   const supportedLocales = Object.keys(messages);
@@ -121,6 +125,7 @@
 
   const cfg = window.SPYDERS_CONFIG || {};
   const apiBase = String(cfg.API_BASE || "").replace(/\/$/, "");
+  const apiPrefix = String(cfg.API_PREFIX || "").replace(/\/$/, "");
   const telegramWebApp = window.Telegram?.WebApp;
   const $ = (id) => document.getElementById(id);
   let telemetry = null;
@@ -210,7 +215,7 @@
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
     try {
-      const response = await fetch(`${apiBase}/ping`, { mode: "cors", signal: controller.signal });
+      const response = await fetch(`${apiBase}${apiPrefix}/ping`, { mode: "cors", signal: controller.signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       status.className = "status ready";
@@ -263,7 +268,7 @@
   }
 
   async function api(path, body) {
-    const response = await fetch(`${apiBase}${path}`, {
+    const response = await fetch(`${apiBase}${apiPrefix}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body)
