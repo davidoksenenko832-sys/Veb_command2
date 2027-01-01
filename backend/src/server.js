@@ -27,6 +27,59 @@ const storage = process.env.REDIS_URL
     ? new JsonSnapshotStorage(process.env.SNAPSHOT_PATH)
     : new MemoryStorage();
 if (typeof storage.load === "function") await storage.load();
+let telegramUsername;
+
+async function telegramApi(method, payload) {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) throw new Error("TELEGRAM_BOT_TOKEN is not configured");
+  const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(10000)
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) {
+    throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
+  }
+  return result.result;
+}
+
+async function getBotUsername() {
+  if (!telegramUsername) {
+    const bot = await telegramApi("getMe", {});
+    if (!bot.username) throw new Error("Telegram bot username is unavailable");
+    telegramUsername = bot.username;
+  }
+  return telegramUsername;
+}
+
+function pendingMembershipPrefix(userId) {
+  return `pending-membership:${userId}:`;
+}
+
+async function releasePendingMemberships(userId) {
+  const prefix = pendingMembershipPrefix(userId);
+  const memberships = await storage.list(prefix);
+  for (const membership of memberships) {
+    const chat = await telegramApi("getChat", { chat_id: membership.chatId });
+    if (!chat.permissions) {
+      throw new Error(`Default chat permissions unavailable for chat ${membership.chatId}`);
+    }
+    await telegramApi("restrictChatMember", {
+      chat_id: membership.chatId,
+      user_id: Number(userId),
+      permissions: chat.permissions,
+      use_independent_chat_permissions: true
+    });
+    await storage.delete(`${prefix}${membership.chatId}`);
+  }
+}
+
+async function markTelegramVerified(userId) {
+  await releasePendingMemberships(userId);
+  await storage.set(`verified:${userId}`, { expiresAt: Date.now() + 86400000 });
+}
 
 await app.register(cors, {
   origin(origin, callback) {
@@ -104,9 +157,15 @@ app.post("/verify", async (request, reply) => {
   if (telegramAccount === undefined) return;
   const account = telegramAccount;
 
-  const idemKey = `idem:verify:${body.token}`;
+  const idemIdentity = `${body.token}|${telegramAccount?.id || "web"}`;
+  const idemKey = `idem:verify:${crypto.createHash("sha256").update(idemIdentity).digest("hex")}`;
   const cached = await storage.get(idemKey);
-  if (cached) return reply.code(200).send(cached);
+  if (cached) {
+    if (cached.action === "allow" && telegramAccount) {
+      await markTelegramVerified(telegramAccount.id);
+    }
+    return reply.code(200).send(cached);
+  }
 
   if (!await verifyCaptcha(body.captchaToken, ipFrom(request), captchaEnabled)) {
     return reply.code(400).send({ error: "captcha_failed", message: "Капча не пройдена." });
@@ -132,6 +191,9 @@ app.post("/verify", async (request, reply) => {
 
   if (whitelist(account)) {
     const result = { action: "allow", whitelisted: true, clusterId, risk: 0 };
+    if (telegramAccount) {
+      await markTelegramVerified(telegramAccount.id);
+    }
     await storage.set(idemKey, result);
     return result;
   }
@@ -152,6 +214,9 @@ app.post("/verify", async (request, reply) => {
     clusterSpamCount: cluster.spamAccounts.length,
     country: proxy.country || null
   };
+  if (result.action === "allow" && telegramAccount) {
+    await markTelegramVerified(telegramAccount.id);
+  }
   await storage.set(idemKey, result);
   return result;
 });
@@ -184,7 +249,6 @@ app.post("/appeal", async (request, reply) => {
   return { allowed: true, action: "manual_review", message: "Апелляция принята к ручной проверке." };
 });
 
-let telegramUsername;
 app.post("/telegram/webhook", async (request, reply) => {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
   const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
@@ -195,29 +259,9 @@ app.post("/telegram/webhook", async (request, reply) => {
     return reply.code(401).send({ error: "unauthorized" });
   }
 
-  const callTelegram = async (method, payload) => {
-    const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const result = await response.json();
-    if (!response.ok || !result.ok) {
-      throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
-    }
-    return result.result;
-  };
-  const getBotUsername = async () => {
-    if (!telegramUsername) {
-      const bot = await callTelegram("getMe", {});
-      if (!bot.username) throw new Error("Telegram bot username is unavailable");
-      telegramUsername = bot.username;
-    }
-    return telegramUsername;
-  };
   const sendBotStartLink = async (chatId) => {
     const username = await getBotUsername();
-    await callTelegram("sendMessage", {
+    await telegramApi("sendMessage", {
       chat_id: chatId,
       text: "Чтобы открыть мини-приложение, запусти бота в личных сообщениях.",
       reply_markup: {
@@ -240,13 +284,63 @@ app.post("/telegram/webhook", async (request, reply) => {
   }
 
   const message = update.message;
+  if (message && ["group", "supergroup"].includes(message.chat?.type)) {
+    for (const user of message.new_chat_members || []) {
+      if (user.is_bot || whitelist({ id: String(user.id) })) continue;
+
+      const userId = String(user.id);
+      const chatId = String(message.chat.id);
+      const verified = await storage.get(`verified:${userId}`);
+      if (verified?.expiresAt > Date.now()) continue;
+
+      const prefix = pendingMembershipPrefix(userId);
+      await storage.set(`${prefix}${chatId}`, {
+        userId,
+        chatId,
+        chatTitle: message.chat.title || "",
+        joinedAt: Date.now()
+      });
+      await telegramApi("restrictChatMember", {
+        chat_id: message.chat.id,
+        user_id: user.id,
+        permissions: {
+          can_send_messages: false,
+          can_send_audios: false,
+          can_send_documents: false,
+          can_send_photos: false,
+          can_send_videos: false,
+          can_send_video_notes: false,
+          can_send_voice_notes: false,
+          can_send_polls: false,
+          can_send_other_messages: false,
+          can_add_web_page_previews: false
+        },
+        until_date: Math.floor(Date.now() / 1000) + 86400,
+        use_independent_chat_permissions: true
+      });
+      await telegramApi("sendMessage", {
+        chat_id: message.chat.id,
+        text: `${user.first_name || "Новый участник"}, пройди проверку в Telegram-боте, чтобы писать в чате.`,
+        reply_markup: {
+          inline_keyboard: [[{
+            text: "Открыть бота и пройти проверку",
+            url: `https://t.me/${await getBotUsername()}?start=verify`
+          }]]
+        }
+      });
+    }
+  }
+
   const text = typeof message?.text === "string" ? message.text.trim() : "";
   const command = text.split(/\s+/, 1)[0].split("@", 1)[0];
   if (message && ["/start", "/app"].includes(command)) {
     if (message.chat?.type === "private") {
-      await callTelegram("sendMessage", {
+      const pending = await storage.list(pendingMembershipPrefix(String(message.from.id)));
+      await telegramApi("sendMessage", {
         chat_id: message.chat.id,
-        text: "Привет! Открой мини-приложение для проверки или перейди в чат Spyders.",
+        text: pending.length
+          ? "Ты временно ограничен в чате. Пройди проверку в мини-приложении, чтобы снять ограничение."
+          : "Привет! Открой мини-приложение для проверки или перейди в чат Spyders.",
         reply_markup: {
           inline_keyboard: [
             [{ text: "Открыть мини-приложение", web_app: { url: miniAppUrl } }],
