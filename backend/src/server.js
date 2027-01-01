@@ -1,7 +1,7 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import crypto from "node:crypto";
-import { JsonSnapshotStorage, MemoryStorage, RedisStorage } from "./storage.js";
+import { JsonSnapshotStorage, MemoryStorage, PostgresStorage, RedisStorage } from "./storage.js";
 import { buildClusterId, riskScore } from "./risk.js";
 import { verifyCaptcha } from "./captcha.js";
 import { applyCircuit } from "./circuit.js";
@@ -21,13 +21,28 @@ const miniAppUrl = process.env.TELEGRAM_MINI_APP_URL || "https://davidoksenenko8
 const telegramChatUrl = "https://t.me/spydersch";
 const app = Fastify({ trustProxy: String(process.env.TRUST_PROXY || "true").toLowerCase() === "true" });
 
-const storage = process.env.REDIS_URL
-  ? new RedisStorage(process.env.REDIS_URL)
-  : process.env.SNAPSHOT_PATH
-    ? new JsonSnapshotStorage(process.env.SNAPSHOT_PATH)
-    : new MemoryStorage();
+const storage = process.env.DATABASE_URL
+  ? new PostgresStorage(process.env.DATABASE_URL, Number(process.env.AUDIT_RETENTION_DAYS || 30))
+  : process.env.REDIS_URL
+    ? new RedisStorage(process.env.REDIS_URL)
+    : process.env.SNAPSHOT_PATH
+      ? new JsonSnapshotStorage(process.env.SNAPSHOT_PATH)
+      : new MemoryStorage();
+if (typeof storage.initialize === "function") await storage.initialize();
 if (typeof storage.load === "function") await storage.load();
 let telegramUsername;
+
+async function writeAudit(event) {
+  if (typeof storage.appendAudit === "function") {
+    await storage.appendAudit(event);
+    return;
+  }
+  app.log.info({ audit: event }, "antifraud audit event");
+}
+
+function subjectHash(id) {
+  return id ? crypto.createHmac("sha256", clusterSalt).update(String(id)).digest("hex") : null;
+}
 
 async function telegramApi(method, payload) {
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -73,6 +88,11 @@ async function releasePendingMemberships(userId) {
       use_independent_chat_permissions: true
     });
     await storage.delete(`${prefix}${membership.chatId}`);
+    await writeAudit({
+      eventType: "member_unrestricted",
+      outcome: "verified",
+      subjectHash: subjectHash(userId)
+    });
   }
 }
 
@@ -88,6 +108,17 @@ await app.register(cors, {
   methods: ["GET", "POST", "OPTIONS"],
   allowedHeaders: ["content-type", "x-telegram-bot-secret"]
 });
+
+app.addHook("onClose", async () => {
+  if (typeof storage.close === "function") await storage.close();
+});
+
+if (storage instanceof PostgresStorage) {
+  const cleanupTimer = setInterval(() => {
+    storage.cleanupAudit().catch((error) => app.log.error({ err: error }, "database cleanup failed"));
+  }, 24 * 60 * 60 * 1000);
+  cleanupTimer.unref();
+}
 
 function ipFrom(request) {
   const headers = request.headers;
@@ -194,6 +225,14 @@ app.post("/verify", async (request, reply) => {
     if (telegramAccount) {
       await markTelegramVerified(telegramAccount.id);
     }
+    await writeAudit({
+      eventType: "verification",
+      outcome: result.action,
+      clusterId,
+      risk: result.risk,
+      country: proxy.country || null,
+      subjectHash: subjectHash(telegramAccount?.id)
+    });
     await storage.set(idemKey, result);
     return result;
   }
@@ -217,6 +256,14 @@ app.post("/verify", async (request, reply) => {
   if (result.action === "allow" && telegramAccount) {
     await markTelegramVerified(telegramAccount.id);
   }
+  await writeAudit({
+    eventType: "verification",
+    outcome: result.action,
+    clusterId,
+    risk: score,
+    country: proxy.country || null,
+    subjectHash: subjectHash(telegramAccount?.id)
+  });
   await storage.set(idemKey, result);
   return result;
 });
@@ -240,12 +287,26 @@ app.post("/appeal", async (request, reply) => {
   const clusterId = buildClusterId({ telemetry: body.telemetry, ...proxy, salt: clusterSalt });
   const cluster = await storage.get(`cluster:${clusterId}`);
   if (cluster?.banned) {
+    await writeAudit({
+      eventType: "appeal",
+      outcome: "bot_farm",
+      clusterId,
+      country: proxy.country || null,
+      subjectHash: subjectHash(telegramAccount?.id)
+    });
     return reply.code(403).send({
       allowed: false,
       action: "bot_farm",
       message: countryMessage(proxy.country)
     });
   }
+  await writeAudit({
+    eventType: "appeal",
+    outcome: "manual_review",
+    clusterId,
+    country: proxy.country || null,
+    subjectHash: subjectHash(telegramAccount?.id)
+  });
   return { allowed: true, action: "manual_review", message: "Апелляция принята к ручной проверке." };
 });
 
@@ -317,6 +378,11 @@ app.post("/telegram/webhook", async (request, reply) => {
         },
         until_date: Math.floor(Date.now() / 1000) + 86400,
         use_independent_chat_permissions: true
+      });
+      await writeAudit({
+        eventType: "member_restricted",
+        outcome: "pending_verification",
+        subjectHash: subjectHash(userId)
       });
       await telegramApi("sendMessage", {
         chat_id: message.chat.id,

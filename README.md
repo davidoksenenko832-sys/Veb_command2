@@ -22,6 +22,7 @@ backend/
     risk.test.js
   package.json
   .env.example
+  render.env.example
 render.yaml
 README.md
 ```
@@ -37,7 +38,9 @@ README.md
 | `TURNSTILE_SECRET` | Серверный секрет Cloudflare Turnstile |
 | `CAPTCHA_DISABLED` | Только для локальной разработки: `true` отключает проверку |
 | `CLUSTER_SALT` | Длинный случайный секрет для HMAC cluster_id |
-| `REDIS_URL` | Redis/Valkey URL для постоянного хранения |
+| `DATABASE_URL` | PostgreSQL URL; включает постоянное KV-хранилище и журнал событий |
+| `AUDIT_RETENTION_DAYS` | Сколько дней хранить журнал (1–3650, по умолчанию 30) |
+| `REDIS_URL` | Redis/Valkey URL, если PostgreSQL не настроен |
 | `SNAPSHOT_PATH` | Альтернатива локальному JSON-снапшоту |
 | `TELEGRAM_SERVICE_ACCOUNTS` | Telegram ID служебных аккаунтов через запятую |
 | `TELEGRAM_WEBHOOK_SECRET` | Общий секрет заголовка webhook бота |
@@ -63,10 +66,12 @@ README.md
 2. Build command: `npm ci`.
 3. Start command: `npm start`.
 4. Задайте переменные окружения из `.env.example`.
-5. Для сохранения кластеров настройте Redis/Valkey (`REDIS_URL`) или постоянный диск. JSON-снапшот на Free Tier не переживает уничтожение инстанса.
+5. Для сохранения кластеров и аудита подключите managed PostgreSQL и задайте `DATABASE_URL` в Render → Environment. Подойдёт PostgreSQL-подключение от Supabase или Neon с TLS (`sslmode=require`). PostgreSQL имеет приоритет над `REDIS_URL`. Без `DATABASE_URL` остаются Redis, JSON-снапшот или память. На Free Tier Render локальный JSON не переживает уничтожение инстанса.
 6. Прокси заголовки используются для IP/ASN/страны.
 
-Готовый шаблон сервиса находится в `render.yaml`.
+Готовый шаблон сервиса находится в `render.yaml`. Секреты и `DATABASE_URL` задавайте в Render Dashboard, не коммитьте их в YAML или репозиторий.
+
+При заданном `DATABASE_URL` сервер автоматически создаёт таблицы при старте. PostgreSQL-журнал хранит время события, тип, результат, risk score, страну, cluster hash и HMAC-хэш Telegram ID. Он не сохраняет IP, сырые отпечатки браузера, CAPTCHA-токены или исходный Telegram ID. Записи старше `AUDIT_RETENTION_DAYS` удаляются при старте и затем ежедневно. Без PostgreSQL события остаются только в stdout/platform logs и не записываются в постоянный audit table.
 
 ## Telegram-бот и Mini App
 
