@@ -139,6 +139,7 @@
         $("verify-error").textContent = "Проверка пройдена: действует временное ограничение.";
       } else {
         $("verify-error").textContent = "Проверка пройдена. Можно возвратиться в чат.";
+        $("telegram-link").hidden = false;
       }
     } catch (err) {
       $("verify-error").textContent = err.data?.message || "Не удалось выполнить проверку.";
