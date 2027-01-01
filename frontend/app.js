@@ -3,6 +3,7 @@
 
   const cfg = window.SPYDERS_CONFIG || {};
   const apiBase = String(cfg.API_BASE || "").replace(/\/$/, "");
+  const telegramWebApp = window.Telegram?.WebApp;
   const $ = (id) => document.getElementById(id);
   let telemetry = null;
   let timerRemaining = 5;
@@ -125,6 +126,7 @@
       const result = await api("/verify", {
         token: sessionId(),
         captchaToken: captchaToken(verifyWidgetId),
+        initData: telegramWebApp?.initData || undefined,
         telemetry,
         account: {
           id: new URLSearchParams(location.search).get("tg") || undefined,
@@ -163,6 +165,7 @@
       const result = await api("/appeal", {
         token: sessionId(),
         captchaToken: captchaToken(appealWidgetId),
+        initData: telegramWebApp?.initData || undefined,
         telemetry,
         account: { id: new URLSearchParams(location.search).get("tg") || undefined }
       });
@@ -177,7 +180,15 @@
   $("verify-button").addEventListener("click", verify);
   $("appeal-button").addEventListener("click", submitAppeal);
   $("back-button").addEventListener("click", () => location.reload());
+  $("telegram-link").addEventListener("click", (event) => {
+    if (telegramWebApp?.openTelegramLink) {
+      event.preventDefault();
+      telegramWebApp.openTelegramLink(event.currentTarget.href);
+    }
+  });
 
+  telegramWebApp?.ready();
+  telegramWebApp?.expand();
   collectTelemetry();
   warmServer();
   loadCaptcha();

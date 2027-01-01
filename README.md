@@ -68,11 +68,21 @@ README.md
 
 Готовый шаблон сервиса находится в `render.yaml`.
 
+## Telegram-бот и Mini App
+
+Бот обрабатывает `/start` и `/app` в личных сообщениях, показывает кнопку запуска Mini App и ссылку на чат. При добавлении бота в группу он отправляет ссылку на запуск бота в личке. Mini App передаёт серверу Telegram `initData`; сервер проверяет подпись и использует только подписанный ID пользователя.
+
+1. Создайте бота через [@BotFather](https://t.me/BotFather) и добавьте его в группу.
+2. В Render задайте `TELEGRAM_BOT_TOKEN`, `TELEGRAM_MINI_APP_URL` (HTTPS URL опубликованного `frontend`) и `TELEGRAM_WEBHOOK_SECRET`.
+3. Установите Telegram webhook на `https://spyders-antifraud.onrender.com/telegram/webhook`, передав тот же `TELEGRAM_WEBHOOK_SECRET` как `secret_token` и указав `allowed_updates` со значениями `message` и `my_chat_member`.
+4. Не публикуйте токен бота или секрет webhook. Без токена бот не может отвечать, а Mini App не принимает неподтверждённый Telegram ID.
+
 ## API и webhook Telegram
 
 - `GET /ping` — warm-up.
 - `POST /verify` — проверка капчи и risk/action.
 - `POST /appeal` — повторная проверка и сравнение с banned cluster.
+- `POST /telegram/webhook` — входящий Telegram Bot API webhook.
 - `POST /webhook/telegram` — `mute`, `unmute` или `ban_cluster`.
 
 Пример mute:

@@ -5,6 +5,7 @@ import { JsonSnapshotStorage, MemoryStorage, RedisStorage } from "./storage.js";
 import { buildClusterId, riskScore } from "./risk.js";
 import { verifyCaptcha } from "./captcha.js";
 import { applyCircuit } from "./circuit.js";
+import { verifyTelegramWebAppInitData } from "./telegram.js";
 
 const port = Number(process.env.PORT || 10000);
 const pagesOrigin = "https://davidoksenenko832-sys.github.io";
@@ -16,6 +17,8 @@ const allowedOrigins = new Set([
 ]);
 const captchaEnabled = String(process.env.CAPTCHA_DISABLED || "false").toLowerCase() !== "true";
 const clusterSalt = process.env.CLUSTER_SALT || "development-salt-change-me";
+const miniAppUrl = process.env.TELEGRAM_MINI_APP_URL || "https://davidoksenenko832-sys.github.io/Veb_command2/";
+const telegramChatUrl = "https://t.me/spydersch";
 const app = Fastify({ trustProxy: String(process.env.TRUST_PROXY || "true").toLowerCase() === "true" });
 
 const storage = process.env.REDIS_URL
@@ -71,6 +74,21 @@ function countryMessage(country) {
   return messages[country] || "Апелляция отклонена: отпечаток совпадает с забаненной сетью.";
 }
 
+function miniAppAccount(initData, reply) {
+  if (initData === undefined) return null;
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (!botToken) {
+    reply.code(503).send({ error: "telegram_not_configured", message: "Telegram Mini App пока не настроен." });
+    return undefined;
+  }
+  const user = verifyTelegramWebAppInitData(initData, botToken);
+  if (!user) {
+    reply.code(401).send({ error: "invalid_telegram_init_data", message: "Данные Telegram устарели или недействительны." });
+    return undefined;
+  }
+  return { id: user.id };
+}
+
 app.get("/ping", async () => ({ status: "warm", service: "spyders-antifraud", now: new Date().toISOString() }));
 
 app.post("/verify", async (request, reply) => {
@@ -78,6 +96,9 @@ app.post("/verify", async (request, reply) => {
   if (!body.token || !body.telemetry) {
     return reply.code(400).send({ error: "invalid_request", message: "Не указан токен или телеметрия." });
   }
+  const telegramAccount = miniAppAccount(body.initData, reply);
+  if (telegramAccount === undefined) return;
+  const account = telegramAccount || body.account;
 
   const idemKey = `idem:verify:${body.token}`;
   const cached = await storage.get(idemKey);
@@ -105,14 +126,14 @@ app.post("/verify", async (request, reply) => {
     cluster.ttlUntil = Date.now() + 24 * 60 * 60 * 1000;
   }
 
-  if (whitelist(body.account)) {
+  if (whitelist(account)) {
     const result = { action: "allow", whitelisted: true, clusterId, risk: 0 };
     await storage.set(idemKey, result);
     return result;
   }
 
-  const accountKeyValue = accountKey(body.account?.id || body.token);
-  const score = riskScore({ ...proxy, account: body.account, knownIp: cluster.spamAccounts.length > 0 });
+  const accountKeyValue = accountKey(account?.id || body.token);
+  const score = riskScore({ ...proxy, account, knownIp: cluster.spamAccounts.length > 0 });
   const spam = score >= 50;
 
   if (spam) applyCircuit(cluster, accountKeyValue);
@@ -136,10 +157,13 @@ app.post("/appeal", async (request, reply) => {
   if (!body.token || !body.telemetry) {
     return reply.code(400).send({ error: "invalid_request", message: "Недостаточно данных для апелляции." });
   }
+  const telegramAccount = miniAppAccount(body.initData, reply);
+  if (telegramAccount === undefined) return;
+  const account = telegramAccount || body.account;
   if (!await verifyCaptcha(body.captchaToken, ipFrom(request), captchaEnabled)) {
     return reply.code(400).send({ error: "captcha_failed", message: "Капча не пройдена." });
   }
-  if (whitelist(body.account)) {
+  if (whitelist(account)) {
     return { allowed: true, message: "Служебный аккаунт: апелляция принята." };
   }
 
@@ -154,6 +178,84 @@ app.post("/appeal", async (request, reply) => {
     });
   }
   return { allowed: true, action: "manual_review", message: "Апелляция принята к ручной проверке." };
+});
+
+let telegramUsername;
+app.post("/telegram/webhook", async (request, reply) => {
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  const webhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (!botToken || !webhookSecret) {
+    return reply.code(503).send({ error: "telegram_bot_not_configured" });
+  }
+  if (request.headers["x-telegram-bot-api-secret-token"] !== webhookSecret) {
+    return reply.code(401).send({ error: "unauthorized" });
+  }
+
+  const callTelegram = async (method, payload) => {
+    const response = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) {
+      throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
+    }
+    return result.result;
+  };
+  const getBotUsername = async () => {
+    if (!telegramUsername) {
+      const bot = await callTelegram("getMe", {});
+      if (!bot.username) throw new Error("Telegram bot username is unavailable");
+      telegramUsername = bot.username;
+    }
+    return telegramUsername;
+  };
+  const sendBotStartLink = async (chatId) => {
+    const username = await getBotUsername();
+    await callTelegram("sendMessage", {
+      chat_id: chatId,
+      text: "Чтобы открыть мини-приложение, запусти бота в личных сообщениях.",
+      reply_markup: {
+        inline_keyboard: [[{
+          text: "Открыть бота",
+          url: `https://t.me/${username}?start=app`
+        }]]
+      }
+    });
+  };
+
+  const update = request.body || {};
+  const membershipUpdate = update.my_chat_member;
+  if (membershipUpdate && ["group", "supergroup"].includes(membershipUpdate.chat?.type)) {
+    const oldStatus = membershipUpdate.old_chat_member?.status;
+    const newStatus = membershipUpdate.new_chat_member?.status;
+    if (!["member", "administrator"].includes(oldStatus) && ["member", "administrator"].includes(newStatus)) {
+      await sendBotStartLink(membershipUpdate.chat.id);
+    }
+  }
+
+  const message = update.message;
+  const text = typeof message?.text === "string" ? message.text.trim() : "";
+  const command = text.split(/\s+/, 1)[0].split("@", 1)[0];
+  if (message && ["/start", "/app"].includes(command)) {
+    if (message.chat?.type === "private") {
+      await callTelegram("sendMessage", {
+        chat_id: message.chat.id,
+        text: "Привет! Открой мини-приложение для проверки или перейди в чат Spyders.",
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "Открыть мини-приложение", web_app: { url: miniAppUrl } }],
+            [{ text: "Вступить в чат Spyders", url: telegramChatUrl }]
+          ]
+        }
+      });
+    } else {
+      await sendBotStartLink(message.chat.id);
+    }
+  }
+
+  return { ok: true };
 });
 
 app.post("/webhook/telegram", async (request, reply) => {

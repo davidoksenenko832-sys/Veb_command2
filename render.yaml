@@ -15,5 +15,9 @@ services:
         sync: false
       - key: CLUSTER_SALT
         generateValue: true
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_MINI_APP_URL
+        value: https://davidoksenenko832-sys.github.io/Veb_command2/
       - key: TELEGRAM_WEBHOOK_SECRET
         generateValue: true
