@@ -5,7 +5,7 @@ import { JsonSnapshotStorage, MemoryStorage, RedisStorage } from "./storage.js";
 import { buildClusterId, riskScore } from "./risk.js";
 import { verifyCaptcha } from "./captcha.js";
 import { applyCircuit } from "./circuit.js";
-import { verifyTelegramWebAppInitData } from "./telegram.js";
+import { registerTelegramWebhook, verifyTelegramWebAppInitData } from "./telegram.js";
 
 const port = Number(process.env.PORT || 10000);
 const pagesOrigin = "https://davidoksenenko832-sys.github.io";
@@ -306,3 +306,17 @@ app.setErrorHandler((error, request, reply) => {
 });
 
 await app.listen({ port, host: "0.0.0.0" });
+
+const telegramBotToken = process.env.TELEGRAM_BOT_TOKEN;
+const telegramWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+const telegramWebhookUrl = process.env.TELEGRAM_WEBHOOK_URL;
+if (telegramBotToken && telegramWebhookSecret && telegramWebhookUrl) {
+  try {
+    await registerTelegramWebhook(telegramBotToken, telegramWebhookUrl, telegramWebhookSecret);
+    app.log.info("Telegram webhook registered");
+  } catch (error) {
+    app.log.error({ err: error }, "Telegram webhook registration failed");
+  }
+} else if (telegramBotToken || telegramWebhookSecret || telegramWebhookUrl) {
+  app.log.warn("Telegram webhook not registered: set TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, and TELEGRAM_WEBHOOK_URL");
+}

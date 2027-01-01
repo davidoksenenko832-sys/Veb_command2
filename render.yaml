@@ -10,7 +10,7 @@ services:
       - key: NODE_VERSION
         value: 20
       - key: ALLOWED_ORIGIN
-        sync: false
+        value: https://davidoksenenko832-sys.github.io
       - key: TURNSTILE_SECRET
         sync: false
       - key: CLUSTER_SALT
@@ -20,4 +20,6 @@ services:
       - key: TELEGRAM_MINI_APP_URL
         value: https://davidoksenenko832-sys.github.io/Veb_command2/
       - key: TELEGRAM_WEBHOOK_SECRET
-        generateValue: true
+        sync: false
+      - key: TELEGRAM_WEBHOOK_URL
+        value: https://spyders-antifraud.onrender.com/telegram/webhook
